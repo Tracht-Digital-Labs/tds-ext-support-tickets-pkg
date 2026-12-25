@@ -62,7 +62,12 @@ the mailer is unconfigured or there is no recipient.
 
 ## Frontend
 
-- `islands/TicketBoard.tsx` — list → detail → reply thread, new-ticket form, uploads.
+- `pages/Index.astro` picks the board by `PUBLIC_FRONTEND_TARGET`. The portal routes answer
+  nothing without an active company, so the admin panel must never mount the portal board.
+  - `islands/TicketBoard.tsx`: portal, `/tickets`, with the new-ticket form.
+  - `islands/AdminTicketBoard.tsx`: admin, `/admin/tickets`, with the status form and internal notes.
+- Both share `TicketListRow`, `TicketDetailView` and `useTicketDetail`; labels and types live in
+  `islands/ticket.ts`. Every ticket, comment and attachment shows its time through `Timestamp`.
 - `islands/NotificationSettings.tsx` — the three toggles save immediately and round-trip
   the whole map. The checkbox flips optimistically and **rolls back** on failure.
 - `islands/ImapSettings.tsx` — the mailbox settings.

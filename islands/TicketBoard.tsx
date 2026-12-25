@@ -1,60 +1,20 @@
 import { useEffect, useState } from "react";
 import { Spinner, toast } from "@tracht-digital-labs/tds-shared/components";
-import {
-  AnimatedItem,
-  AnimatedList,
-  Collapse,
-  Presence,
-} from "@tracht-digital-labs/tds-shared/motion/react";
-// `status_color` comes out of the `support_tickets_status` table — i.e. it is
-// whatever an admin typed. Interpolating it straight into a class name was
-// broken twice over: Tailwind cannot statically extract an interpolated class
-// name, and an unrecognised value produced a `chip--<nonsense>` matching no
-// rule at all, so the pill rendered with no colour. resolveChipVariant maps the
-// known aliases (violet -> cat-violet, red -> danger, …) and falls back to
-// `neutral`, so the class it returns always exists in primitives.css.
-import { resolveChipVariant } from "@tracht-digital-labs/tds-shared/design";
+import { AnimatedList, Collapse, Presence } from "@tracht-digital-labs/tds-shared/motion/react";
 import { apiFetch, sendJson } from "@tracht-digital-labs/tds-shared/api";
-import { FileDropZone } from "@tracht-digital-labs/tds-shared/dropzone";
-
-interface TicketRow {
-  id: number;
-  subject: string;
-  status_name: string;
-  status_color: string;
-  priority: string;
-  customer_action_required: number | boolean;
-}
-
-interface Comment {
-  id: number;
-  author_type: "customer" | "owner";
-  body: string;
-  created_at: string;
-}
-
-interface Attachment {
-  id: number;
-  filename: string;
-  size_bytes: number;
-}
-
-interface TicketDetail extends TicketRow {
-  description: string;
-  customer_action_note: string | null;
-  comments: Comment[];
-  attachments: Attachment[];
-}
+import TicketDetailView from "./TicketDetailView";
+import TicketListRow from "./TicketListRow";
+import { PRIORITY_LABELS, SELECTABLE_TYPES, type TicketRow } from "./ticket";
+import { useTicketDetail } from "./useTicketDetail";
 
 /**
- * Portal ticket board (checkpoint-2): the customer's list + detail + comment
- * thread + new-ticket form. Admin triage lives behind /admin/tickets (admin
- * product). Uses relative fetches with credentials; the shared api client +
- * skeletons are wired when the host chrome lands.
+ * The customer portal's ticket board: the active company's tickets, one
+ * ticket with its thread, and the new-ticket form. The admin panel mounts
+ * `AdminTicketBoard` instead.
  */
 export default function TicketBoard() {
   const [tickets, setTickets] = useState<TicketRow[] | null>(null);
-  const [detail, setDetail] = useState<TicketDetail | null>(null);
+  const { detail, open, close } = useTicketDetail("customer");
   const [creating, setCreating] = useState(false);
 
   const loadList = () =>
@@ -66,17 +26,6 @@ export default function TicketBoard() {
   useEffect(() => {
     loadList();
   }, []);
-
-  const openTicket = async (id: number) => {
-    // apiFetch rejects when the request never reaches the API; uncaught, a
-    // click on a ticket did nothing and said nothing.
-    const r = await apiFetch(`/tickets/${id}`).catch(() => null);
-    if (r === null) {
-      toast.danger("Ticket konnte nicht geöffnet werden, die API ist nicht erreichbar.");
-      return;
-    }
-    setDetail(r.ok ? await r.json() : null);
-  };
 
   // Plain JSX, not an inner component (which would remount on every render).
   const board = (
@@ -107,15 +56,12 @@ export default function TicketBoard() {
       ) : (
         <AnimatedList className="tds-list">
           {tickets.map((t) => (
-            <AnimatedItem key={t.id} className="tds-list__row">
-              <button type="button" className="btn btn-ghost" onClick={() => openTicket(t.id)}>
-                {t.subject}
-              </button>
-              <span className={`chip ${resolveChipVariant(t.status_color)}`}>{t.status_name}</span>
-              {t.customer_action_required ? (
-                <span className="chip chip--warning">Aktion erforderlich</span>
-              ) : null}
-            </AnimatedItem>
+            <TicketListRow
+              key={t.id}
+              ticket={t}
+              actionLabel="Aktion erforderlich"
+              onOpen={() => void open(t.id)}
+            />
           ))}
         </AnimatedList>
       )}
@@ -129,143 +75,17 @@ export default function TicketBoard() {
       {detail ? (
         <TicketDetailView
           ticket={detail}
+          viewer="customer"
           onBack={() => {
-            setDetail(null);
+            close();
             loadList();
           }}
-          onReload={() => openTicket(detail.id)}
+          onReload={() => void open(detail.id)}
         />
       ) : (
         board
       )}
     </Presence>
-  );
-}
-
-function TicketDetailView({
-  ticket,
-  onBack,
-  onReload,
-}: {
-  ticket: TicketDetail;
-  onBack: () => void;
-  onReload: () => void;
-}) {
-  const [reply, setReply] = useState("");
-  const [sending, setSending] = useState(false);
-
-  // Both mutations used to discard the response and clear the box regardless,
-  // so a rejected reply looked exactly like a sent one — with the text gone.
-  // The draft is now only cleared once the POST actually succeeded.
-  const send = async () => {
-    if (reply.trim() === "") return;
-    setSending(true);
-    try {
-      const res = await sendJson(`/tickets/${ticket.id}/comments`, "POST", { body: reply.trim() });
-      if (res.ok) {
-        setReply("");
-        onReload();
-      } else {
-        toast.danger(`Antwort konnte nicht gesendet werden (HTTP ${res.status}).`);
-      }
-    } catch {
-      toast.danger("Antwort konnte nicht gesendet werden, die API ist nicht erreichbar.");
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const upload = async (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    try {
-      const res = await apiFetch(`/tickets/${ticket.id}/attachments`, { method: "POST", body: form });
-      if (res.ok) {
-        toast.success(`„${file.name}" hochgeladen.`);
-        onReload();
-      } else {
-        toast.danger(`Upload fehlgeschlagen (HTTP ${res.status}).`);
-      }
-    } catch {
-      toast.danger("Upload fehlgeschlagen, die API ist nicht erreichbar.");
-    }
-  };
-
-  return (
-    <article className="tds-stack">
-      <button type="button" className="btn btn-ghost" onClick={onBack}>
-        ← Zurück
-      </button>
-      <h2>{ticket.subject}</h2>
-      <span className={`chip ${resolveChipVariant(ticket.status_color)}`}>{ticket.status_name}</span>
-      {ticket.customer_action_required ? (
-        <p className="ticket-detail__action">
-          <strong>Aktion erforderlich:</strong> {ticket.customer_action_note ?? "Bitte antworten Sie."}
-        </p>
-      ) : null}
-      <p className="ticket-detail__description">{ticket.description}</p>
-
-      {ticket.attachments.length > 0 ? (
-        <AnimatedList className="ticket-attachments">
-          {ticket.attachments.map((a) => (
-            <AnimatedItem key={a.id}>
-              <a href={`/tickets/${ticket.id}/attachments/${a.id}`} download>
-                {a.filename}
-              </a>
-            </AnimatedItem>
-          ))}
-        </AnimatedList>
-      ) : null}
-
-      {/* A reply just posted slides into the thread. */}
-      <AnimatedList as="ol" className="tds-thread">
-        {ticket.comments.map((c) => (
-          // `--own` right-aligns the bubble, `--other` left-aligns it. The side
-          // is picked from the same viewpoint the author label already assumes
-          // below: the customer is the reader ("Sie"), support is the
-          // counterpart. Mapped explicitly rather than interpolating
-          // `--${author_type}`, which would produce a class that matches no rule
-          // (the same trap the DB-driven status colour fell into).
-          <AnimatedItem
-            key={c.id}
-            className={`tds-thread__item ${
-              c.author_type === "owner" ? "tds-thread__item--other" : "tds-thread__item--own"
-            }`}
-          >
-            <span className="tds-thread__author">
-              {c.author_type === "owner" ? "Support" : "Sie"}
-            </span>
-            <p>{c.body}</p>
-          </AnimatedItem>
-        ))}
-      </AnimatedList>
-
-      <div className="tds-compose">
-        <textarea
-          className="field-boxed"
-          value={reply}
-          onChange={(e) => setReply(e.target.value)}
-          placeholder="Antwort schreiben …"
-          rows={3}
-        />
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={send}
-          disabled={sending || reply.trim() === ""}
-          aria-busy={sending}
-        >
-          {sending ? <Spinner size="sm" /> : null}
-          Senden
-        </button>
-      </div>
-      <FileDropZone
-        label="Datei anhängen"
-        hint="oder hierher ziehen"
-        activeLabel="Loslassen zum Anhängen"
-        onFiles={([f]) => void upload(f)}
-      />
-    </article>
   );
 }
 
@@ -326,10 +146,11 @@ function NewTicketForm({ onCreated }: { onCreated: () => void }) {
           onChange={(e) => setType(e.target.value)}
           aria-label="Typ"
         >
-          <option value="question">Frage</option>
-          <option value="bug">Fehler</option>
-          <option value="feature">Wunsch</option>
-          <option value="other">Sonstiges</option>
+          {Object.entries(SELECTABLE_TYPES).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
         </select>
         <select
           className="field-boxed"
@@ -337,10 +158,11 @@ function NewTicketForm({ onCreated }: { onCreated: () => void }) {
           onChange={(e) => setPriority(e.target.value)}
           aria-label="Priorität"
         >
-          <option value="low">Niedrig</option>
-          <option value="normal">Normal</option>
-          <option value="high">Hoch</option>
-          <option value="urgent">Dringend</option>
+          {Object.entries(PRIORITY_LABELS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
         </select>
       </div>
       <button type="submit" className="btn btn-primary" disabled={saving} aria-busy={saving}>

@@ -319,13 +319,14 @@ describe("attachments", () => {
   it("lists an existing attachment with a download link to its endpoint", async () => {
     await openDetail({ ...DETAIL, attachments: [{ id: 3, filename: "log.txt", size_bytes: 12 }] });
     const link = screen.getByRole("link", { name: "log.txt" }) as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe("/tickets/7/attachments/3");
+    // Absolute: a relative link would download the panel host's fallback page.
+    expect(link.getAttribute("href")).toBe("https://api.tracht-digital.de/tickets/7/attachments/3");
     expect(link.hasAttribute("download")).toBe(true);
   });
 
   it("renders no attachment list when there are none", async () => {
     await openDetail();
-    expect(document.querySelector("ul.ticket-attachments")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Anhänge" })).toBeNull();
   });
 
   it("uploads a chosen file as multipart FormData, not JSON", async () => {
@@ -445,5 +446,50 @@ describe("creating a ticket", () => {
     await u.click(screen.getByRole("button", { name: "Ticket erstellen" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect((screen.getByPlaceholderText("Betreff") as HTMLInputElement).value).toBe("Neu");
+  });
+});
+
+describe("timestamps and facts", () => {
+  const dated = { type: "bug", created_at: "2026-10-07 14:05:00", updated_at: "2026-10-08 09:30:00" };
+
+  it("shows in the list when a ticket was created and last changed", async () => {
+    await renderBoard([{ ...ROW, ...dated }]);
+    const row = (await screen.findByRole("button", { name: "Drucker geht nicht" })).closest("li")!;
+    expect(within(row).getByText("07.10.2026, 14:05")).toBeTruthy();
+    expect(within(row).getByText("08.10.2026, 09:30")).toBeTruthy();
+    expect(within(row).getByText("Fehler")).toBeTruthy();
+  });
+
+  it("leaves a date out when an older API does not send it", async () => {
+    await renderBoard();
+    await screen.findByText("Offen");
+    expect(document.querySelector("time")).toBeNull();
+  });
+
+  it("shows the facts and a time on every comment and attachment", async () => {
+    await openDetail({
+      ...DETAIL,
+      ...dated,
+      comments: [{ id: 1, author_type: "owner", body: "Wir schauen", created_at: "2026-10-07 15:00:00" }],
+      attachments: [{ id: 3, filename: "log.txt", size_bytes: 12, created_at: "2026-10-07 14:06:00" }],
+    });
+    for (const time of ["07.10.2026, 14:05", "08.10.2026, 09:30", "07.10.2026, 15:00", "07.10.2026, 14:06"]) {
+      expect(screen.getByText(time)).toBeTruthy();
+    }
+    expect(screen.getByText("Priorität")).toBeTruthy();
+  });
+
+  it("reports the HTTP status when a ticket cannot be opened", async () => {
+    const messages: string[] = [];
+    const collect = (e: Event) => messages.push((e as CustomEvent<{ message: string }>).detail.message);
+    window.addEventListener(TOAST_EVENT, collect);
+    try {
+      await renderBoard();
+      respond(/^\/tickets\/7$/, {}, 500);
+      await user().click(await screen.findByRole("button", { name: "Drucker geht nicht" }));
+      await waitFor(() => expect(messages.some((m) => m.includes("HTTP 500"))).toBe(true));
+    } finally {
+      window.removeEventListener(TOAST_EVENT, collect);
+    }
   });
 });

@@ -30,6 +30,7 @@ version while every product build composes the current one. Keep these in mind:
 | Suite | Sharpest assertions |
 |---|---|
 | `islands/TicketBoard.test.tsx` | List → detail → reply; new-ticket form; upload as multipart `FormData`; a non-OK response never populates the board (error bodies carry a `tickets` payload) |
+| `islands/AdminTicketBoard.test.tsx` | Admin routes on the absolute host; tickets without a company open; internal notes stay internal; a status is saved by button only |
 | `islands/NotificationSettings.test.tsx` | Toggles save immediately and round-trip the map; a 403 (admin-only endpoint) never populates the UI |
 | `islands/ImapSettings.test.tsx` | Mailbox settings, secrets masked, blank keeps |
 | `src/index.test.ts` + `tests/packaging.test.ts` | Manifest as a product build sees it; specifiers exported and published; version stays in the **0.7** line |
