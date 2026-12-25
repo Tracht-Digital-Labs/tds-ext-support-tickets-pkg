@@ -51,7 +51,8 @@ final class TicketRepository
     public function listForCustomer(int $customerId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT t.id, t.subject, t.priority, t.type, t.updated_at, t.customer_action_required,
+            'SELECT t.id, t.subject, t.priority, t.type, t.created_at, t.updated_at,
+                    t.customer_action_required,
                     s.is_terminal,
                     CASE WHEN s.visible_to_customer = 1 THEN s.name ELSE :fallback END AS status_name,
                     CASE WHEN s.visible_to_customer = 1 THEN s.color ELSE :fallbackColor END AS status_color
@@ -85,7 +86,8 @@ final class TicketRepository
     {
         return $this->pdo->query(
             'SELECT t.id, t.customer_id, t.subject, t.priority, t.type, t.source, t.assignee_user_id,
-                    t.customer_action_required, t.from_name, t.from_email, t.updated_at,
+                    t.customer_action_required, t.from_name, t.from_email, t.from_company,
+                    t.created_at, t.updated_at,
                     s.name AS status_name, s.color AS status_color, s.is_terminal
              FROM ticket t JOIN ticket_status s ON s.id = t.status_id
              ORDER BY t.updated_at DESC'

@@ -42,8 +42,9 @@ board renders them through `resolveChipVariant()`.
 
 - `Support\AttachmentStorage` stores bytes under `TICKET_UPLOAD_DIR/{scope}/{uuid}-{name}`
   with a MIME allow-list and a 25 MB limit. Unset `TICKET_UPLOAD_DIR` → uploads **503**.
-- Downloads are cookie-authenticated streams, not signed URLs; the session cookie is sent
-  on `<a download>`.
+- Downloads are cookie-authenticated streams, not signed URLs. The board fetches them with
+  `apiFetch` and saves the blob: a plain link cannot send the active company, and the portal
+  route answers 404 without it.
 - Uploads go out as multipart `FormData`, never JSON. The reply box picks or takes a dropped
   file through tds-shared's `<FileDropZone>`, never a bare file input.
 
@@ -62,7 +63,12 @@ the mailer is unconfigured or there is no recipient.
 
 ## Frontend
 
-- `islands/TicketBoard.tsx` — list → detail → reply thread, new-ticket form, uploads.
+- `pages/Index.astro` picks the board by `PUBLIC_FRONTEND_TARGET`. The portal routes answer
+  nothing without an active company, so the admin panel must never mount the portal board.
+  - `islands/TicketBoard.tsx`: portal, `/tickets`, with the new-ticket form.
+  - `islands/AdminTicketBoard.tsx`: admin, `/admin/tickets`, with the status form and internal notes.
+- Both share `TicketListRow`, `TicketDetailView` and `useTicketDetail`; labels and types live in
+  `islands/ticket.ts`. Every ticket, comment and attachment shows its time through `Timestamp`.
 - `islands/NotificationSettings.tsx` — the three toggles save immediately and round-trip
   the whole map. The checkbox flips optimistically and **rolls back** on failure.
 - `islands/ImapSettings.tsx` — the mailbox settings.
