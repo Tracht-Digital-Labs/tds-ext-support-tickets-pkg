@@ -42,8 +42,9 @@ board renders them through `resolveChipVariant()`.
 
 - `Support\AttachmentStorage` stores bytes under `TICKET_UPLOAD_DIR/{scope}/{uuid}-{name}`
   with a MIME allow-list and a 25 MB limit. Unset `TICKET_UPLOAD_DIR` → uploads **503**.
-- Downloads are cookie-authenticated streams, not signed URLs; the session cookie is sent
-  on `<a download>`.
+- Downloads are cookie-authenticated streams, not signed URLs. The board fetches them with
+  `apiFetch` and saves the blob: a plain link cannot send the active company, and the portal
+  route answers 404 without it.
 - Uploads go out as multipart `FormData`, never JSON. The reply box picks or takes a dropped
   file through tds-shared's `<FileDropZone>`, never a bare file input.
 

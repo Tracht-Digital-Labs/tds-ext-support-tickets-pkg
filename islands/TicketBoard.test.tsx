@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { primeRuntimeConfig } from "@tracht-digital-labs/tds-shared/api";
+import { primeRuntimeConfig, setRequestHeadersProvider } from "@tracht-digital-labs/tds-shared/api";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import TicketBoard from "./TicketBoard";
@@ -316,12 +316,33 @@ describe("replying", () => {
 });
 
 describe("attachments", () => {
-  it("lists an existing attachment with a download link to its endpoint", async () => {
-    await openDetail({ ...DETAIL, attachments: [{ id: 3, filename: "log.txt", size_bytes: 12 }] });
-    const link = screen.getByRole("link", { name: "log.txt" }) as HTMLAnchorElement;
-    // Absolute: a relative link would download the panel host's fallback page.
-    expect(link.getAttribute("href")).toBe("https://api.tracht-digital.de/tickets/7/attachments/3");
-    expect(link.hasAttribute("download")).toBe(true);
+  it("downloads an attachment through apiFetch, which carries the active company", async () => {
+    setRequestHeadersProvider(() => ({ "X-Act-As-Company": "5" }));
+    try {
+      const u = await openDetail({ ...DETAIL, attachments: [{ id: 3, filename: "log.txt", size_bytes: 12 }] });
+      // Refused on purpose: jsdom has no object URLs to save a file with.
+      respond(/^\/tickets\/7\/attachments\/3$/, {}, 404);
+      await u.click(screen.getByRole("button", { name: "log.txt" }));
+      const url = "https://api.tracht-digital.de/tickets/7/attachments/3";
+      await waitFor(() => expect(calls.some((c) => c.url === url)).toBe(true));
+      const init = vi.mocked(fetch).mock.calls.find(([called]) => called === url)![1];
+      expect(init!.headers).toMatchObject({ "X-Act-As-Company": "5" });
+    } finally {
+      setRequestHeadersProvider(null);
+    }
+  });
+
+  it("saves the file under its own name", async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
+    const u = await openDetail({ ...DETAIL, attachments: [{ id: 3, filename: "log.txt", size_bytes: 12 }] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("inhalt")));
+    await u.click(screen.getByRole("button", { name: "log.txt" }));
+    await waitFor(() => expect(saved).toEqual(["log.txt"]));
+    vi.restoreAllMocks();
   });
 
   it("renders no attachment list when there are none", async () => {

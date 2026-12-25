@@ -116,8 +116,10 @@ describe("an opened ticket", () => {
   });
 
   it("downloads attachments through the admin route", async () => {
-    await openTicket();
-    expect(screen.getByRole("link", { name: "log.txt" }).getAttribute("href")).toBe(`${API}/admin/tickets/9/attachments/3`);
+    answers["GET /admin/tickets/9/attachments/3"] = { status: 404, body: {} };
+    const u = await openTicket();
+    await u.click(screen.getByRole("button", { name: "log.txt" }));
+    await waitFor(() => expect(calls.map((c) => c.url)).toContain(`${API}/admin/tickets/9/attachments/3`));
   });
 
   it("puts the owner on the reader's side and marks internal notes", async () => {

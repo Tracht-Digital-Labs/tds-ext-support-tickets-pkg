@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Alert, Spinner, toast } from "@tracht-digital-labs/tds-shared/components";
 import { AnimatedItem, AnimatedList } from "@tracht-digital-labs/tds-shared/motion/react";
 import { resolveChipVariant } from "@tracht-digital-labs/tds-shared/design";
-import { apiFetch, apiUrl, describeFailure, sendJson } from "@tracht-digital-labs/tds-shared/api";
+import { apiFetch, describeFailure, sendJson } from "@tracht-digital-labs/tds-shared/api";
+import { downloadBlob } from "@tracht-digital-labs/tds-shared/download";
 import { FileDropZone } from "@tracht-digital-labs/tds-shared/dropzone";
 import { formatBytes } from "@tracht-digital-labs/tds-shared/format";
 import Timestamp from "./Timestamp";
@@ -137,16 +138,29 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/**
+ * Downloads go through `apiFetch`, not a plain link: a link cannot send the
+ * active company, so a member of several companies got a 404 for the file.
+ */
 function Attachments({ path, attachments }: { path: string; attachments: Attachment[] }) {
+  const download = async (attachment: Attachment) => {
+    const res = await apiFetch(`${path}/attachments/${attachment.id}`).catch(() => null);
+    if (res === null || !res.ok) {
+      toast.danger(describeFailure(res, "Anhang konnte nicht geladen werden"));
+      return;
+    }
+    downloadBlob(await res.blob(), attachment.filename);
+  };
+
   return (
     <section className="tds-stack tds-stack--tight">
       <h3 className="font-semibold">Anhänge</h3>
       <AnimatedList className="tds-list">
         {attachments.map((a) => (
           <AnimatedItem key={a.id} className="tds-list__row">
-            <a className="underline" href={apiUrl(`${path}/attachments/${a.id}`)} download>
+            <button type="button" className="btn btn-ghost" onClick={() => void download(a)}>
               {a.filename}
-            </a>
+            </button>
             <span className="marginalia flex flex-wrap gap-x-5 gap-y-1">
               <span>{formatBytes(a.size_bytes)}</span>
               <Timestamp value={a.created_at} />
