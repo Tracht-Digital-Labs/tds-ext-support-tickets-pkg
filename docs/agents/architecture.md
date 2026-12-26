@@ -38,6 +38,18 @@ Admin CRUD on the status registry. Exactly one default is enforced. Delete answe
 when the status is in use or is the last one. Status colours are admin-typed data, so the
 board renders them through `resolveChipVariant()`.
 
+## Board
+
+The admin board is a page of `tds-ext-contact-tickets-pkg` (`/board`), because this package is
+also part of the customer portal. It relies on:
+
+- `ticket_status.stage`, the fixed column of a status (`TicketRepository::STAGES`). Names are
+  editable, so nothing may derive a column from one. A terminal status is always `done`.
+- `ticket.board_position`. Changing only this keeps `updated_at`, which customers see.
+- `notify: false` on `PATCH /admin/tickets/{id}`. Without it a change to a status visible to
+  the customer sends the email; a hidden status never does.
+- `/tickets?id=42&from=board`, which opens a ticket with a link back to the board.
+
 ## Attachments
 
 - `Support\AttachmentStorage` stores bytes under `TICKET_UPLOAD_DIR/{scope}/{uuid}-{name}`

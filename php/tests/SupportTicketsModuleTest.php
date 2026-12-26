@@ -140,6 +140,14 @@ final class SupportTicketsModuleTest extends TestCase
         self::assertStringContainsString('color must be one of', (string) $res->getBody());
     }
 
+    public function testStatusCreateRejectsAStageThatDoesNotFit(): void
+    {
+        $app = $this->appWith(new FakeUser(admin: true));
+        self::assertSame(422, $this->post($app, '/admin/ticket-statuses', ['name' => 'X', 'stage' => 'later'])->getStatusCode());
+        // Only a closing status may stand in the "done" column.
+        self::assertSame(422, $this->post($app, '/admin/ticket-statuses', ['name' => 'X', 'stage' => 'done'])->getStatusCode());
+    }
+
     public function testStatusCreateRejectsMissingName(): void
     {
         $res = $this->post(

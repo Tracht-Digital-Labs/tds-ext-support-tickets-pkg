@@ -169,3 +169,22 @@ describe("changing the status", () => {
     expect(sent("PATCH")[0]).toMatchObject({ url: `${API}/admin/tickets/9`, body: { status_id: 2 } });
   });
 });
+
+describe("a link from the board", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("opens the named ticket and leads back to the board", async () => {
+    window.history.replaceState(null, "", "/tickets?id=9&from=board");
+    render(<AdminTicketBoard />);
+    const back = await screen.findByRole("link", { name: "← Zum Board" });
+    expect(back.getAttribute("href")).toBe("/board");
+    expect(screen.getByText(/Zeile eins/)).toBeTruthy();
+  });
+
+  it("returns to the list when the link did not come from the board", async () => {
+    window.history.replaceState(null, "", "/tickets?id=9");
+    render(<AdminTicketBoard />);
+    await userEvent.click(await screen.findByRole("button", { name: "← Zurück" }));
+    expect(window.location.search).toBe("");
+  });
+});

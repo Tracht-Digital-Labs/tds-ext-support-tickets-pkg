@@ -20,6 +20,7 @@ $attachmentBody = ['in' => 'body', 'name' => 'file', 'type' => 'multipart', 'req
 $statusFields = [
     ['in' => 'body', 'name' => 'name', 'type' => 'string', 'required' => true, 'description' => 'Anzeigename, darf nicht leer sein.'],
     ['in' => 'body', 'name' => 'color', 'type' => 'string', 'description' => 'Chip-Farbe aus `TicketRepository::STATUS_COLORS`; Vorgabe `neutral`.'],
+    ['in' => 'body', 'name' => 'stage', 'type' => 'backlog|open|in_progress|waiting|done', 'description' => 'Spalte im Board. Ein abschließender Status steht immer in `done`; ohne Angabe bleibt die Spalte.'],
     ['in' => 'body', 'name' => 'sort_order', 'type' => 'int', 'description' => 'Position in der Liste.'],
     ['in' => 'body', 'name' => 'visible_to_customer', 'type' => 'bool', 'description' => 'Ob der Kunde diesen Status sieht; Vorgabe true.'],
     ['in' => 'body', 'name' => 'is_terminal', 'type' => 'bool', 'description' => 'Abschließender Status (Ticket gilt als erledigt).'],
@@ -280,13 +281,15 @@ return [
         'description' => 'Echtes Teil-Update: nur mitgesendete Felder werden geschrieben '
             . '(`array_key_exists`, ein bewusstes `null` löst also eine Zuweisung). '
             . 'Ein **Statuswechsel benachrichtigt den Kunden**, sofern der Status für '
-            . 'ihn sichtbar ist. Unbekannte Werte für `priority`/`type` fallen auf die '
+            . 'ihn sichtbar ist und `notify` nicht `false` ist. Unbekannte Werte für `priority`/`type` fallen auf die '
             . 'Vorgabe zurück.',
         'auth' => 'admin',
         'params' => [
             $ticketId,
             ['in' => 'body', 'name' => 'status_id', 'type' => 'int', 'description' => 'Neuer Status aus dem Register.'],
-            ['in' => 'body', 'name' => 'assignee_id', 'type' => 'int', 'description' => 'Zuständiger Agent; `null` hebt die Zuweisung auf.'],
+            ['in' => 'body', 'name' => 'notify', 'type' => 'bool', 'description' => '`false` unterdrückt die E-Mail zum Statuswechsel; Vorgabe `true`.'],
+            ['in' => 'body', 'name' => 'board_position', 'type' => 'float', 'description' => 'Platz in der Board-Spalte, kleinere Werte stehen weiter oben. Ändert allein nicht `updated_at`.'],
+            ['in' => 'body', 'name' => 'assignee_user_id', 'type' => 'int', 'description' => 'Zuständiger Agent; `null` hebt die Zuweisung auf.'],
             ['in' => 'body', 'name' => 'priority', 'type' => 'low|normal|high|urgent', 'description' => 'Unbekanntes ⇒ `normal`.'],
             ['in' => 'body', 'name' => 'type', 'type' => 'question|bug|feature|other|contact', 'description' => 'Unbekanntes ⇒ `question`.'],
             ['in' => 'body', 'name' => 'customer_action_required', 'type' => 'bool', 'description' => 'Markiert das Ticket als „wartet auf den Kunden".'],
@@ -404,7 +407,7 @@ return [
             ['status' => 201, 'description' => '`{id}`'],
             ['status' => 401, 'description' => 'Keine Sitzung.'],
             ['status' => 403, 'description' => 'Angemeldet, aber kein Admin.'],
-            ['status' => 422, 'description' => '`name` fehlt oder `color` ist keine bekannte Chip-Farbe.'],
+            ['status' => 422, 'description' => '`name` fehlt, `color` ist keine bekannte Chip-Farbe oder `stage` passt nicht.'],
         ],
     ],
     [
