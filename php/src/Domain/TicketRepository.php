@@ -18,6 +18,9 @@ final class TicketRepository
     /** Allowed chip tones for a status colour (design-system semantic palette). */
     public const STATUS_COLORS = ['neutral', 'info', 'success', 'warning', 'danger'];
 
+    /** The board's columns, in order. Every status belongs to exactly one. */
+    public const STAGES = ['backlog', 'open', 'in_progress', 'waiting', 'done'];
+
     public function __construct(private readonly PDO $pdo)
     {
     }
@@ -26,7 +29,7 @@ final class TicketRepository
     public function statuses(): array
     {
         return $this->pdo->query(
-            'SELECT id, name, color, sort_order, visible_to_customer, is_terminal, is_default
+            'SELECT id, name, color, stage, sort_order, visible_to_customer, is_terminal, is_default
              FROM ticket_status ORDER BY sort_order, id'
         )->fetchAll();
     }
@@ -85,10 +88,10 @@ final class TicketRepository
     public function adminList(): array
     {
         return $this->pdo->query(
-            'SELECT t.id, t.customer_id, t.subject, t.priority, t.type, t.source, t.assignee_user_id,
+            'SELECT t.id, t.customer_id, t.status_id, t.subject, t.priority, t.board_position, t.type, t.source, t.assignee_user_id,
                     t.customer_action_required, t.from_name, t.from_email, t.from_company,
                     t.created_at, t.updated_at,
-                    s.name AS status_name, s.color AS status_color, s.is_terminal
+                    s.name AS status_name, s.color AS status_color, s.stage, s.is_terminal
              FROM ticket t JOIN ticket_status s ON s.id = t.status_id
              ORDER BY t.updated_at DESC'
         )->fetchAll();
@@ -345,12 +348,15 @@ final class TicketRepository
     /**
      * Admin triage update. Only the provided fields change.
      *
-     * @param array<string,mixed> $fields status_id/assignee_user_id/priority/type/
+     * Sorting cards on the board is not an update of the ticket, so a change of
+     * `board_position` alone keeps `updated_at`, which the customer sees.
+     *
+     * @param array<string,mixed> $fields status_id/assignee_user_id/priority/type/board_position/
      *                                     customer_action_required/customer_action_note
      */
     public function updateAdmin(int $id, array $fields): void
     {
-        $allowed = ['status_id', 'assignee_user_id', 'priority', 'type', 'customer_action_required', 'customer_action_note'];
+        $allowed = ['status_id', 'assignee_user_id', 'priority', 'type', 'board_position', 'customer_action_required', 'customer_action_note'];
         $sets = [];
         $params = [':id' => $id];
         foreach ($allowed as $col) {
@@ -361,6 +367,9 @@ final class TicketRepository
         }
         if ($sets === []) {
             return;
+        }
+        if (array_keys($fields) === ['board_position']) {
+            $sets[] = 'updated_at = updated_at';
         }
         $this->pdo->prepare('UPDATE ticket SET ' . implode(', ', $sets) . ' WHERE id = :id')->execute($params);
     }
@@ -385,6 +394,13 @@ final class TicketRepository
         return $stmt->fetchColumn() !== false;
     }
 
+    public function statusVisible(int $id): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT visible_to_customer FROM ticket_status WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
     public function statusExists(int $id): bool
     {
         $stmt = $this->pdo->prepare('SELECT 1 FROM ticket_status WHERE id = :id LIMIT 1');
@@ -392,25 +408,31 @@ final class TicketRepository
         return $stmt->fetchColumn() !== false;
     }
 
-    /** @param array{name:string,color:string,sort_order:int,visible_to_customer:bool,is_terminal:bool,is_default:bool} $d */
+    /** @param array{name:string,color:string,stage:?string,sort_order:int,visible_to_customer:bool,is_terminal:bool,is_default:bool} $d */
     public function createStatus(array $d): int
     {
         if ($d['is_default']) {
             $this->pdo->exec('UPDATE ticket_status SET is_default = 0');
         }
         $stmt = $this->pdo->prepare(
-            'INSERT INTO ticket_status (name, color, sort_order, visible_to_customer, is_terminal, is_default)
-             VALUES (:name, :color, :sort, :vis, :term, :def)'
+            'INSERT INTO ticket_status (name, color, stage, sort_order, visible_to_customer, is_terminal, is_default)
+             VALUES (:name, :color, :stage, :sort, :vis, :term, :def)'
         );
         $stmt->execute([
-            ':name' => $d['name'], ':color' => $d['color'], ':sort' => $d['sort_order'],
+            ':name' => $d['name'], ':color' => $d['color'],
+            ':stage' => $d['stage'] ?? ($d['is_default'] ? 'open' : 'in_progress'), ':sort' => $d['sort_order'],
             ':vis' => $d['visible_to_customer'] ? 1 : 0, ':term' => $d['is_terminal'] ? 1 : 0,
             ':def' => $d['is_default'] ? 1 : 0,
         ]);
         return (int) $this->pdo->lastInsertId();
     }
 
-    /** @param array{name:string,color:string,sort_order:int,visible_to_customer:bool,is_terminal:bool,is_default:bool} $d */
+    /**
+     * Without a `stage` the status keeps its column, except that a status which
+     * no longer closes a ticket cannot stay in "done".
+     *
+     * @param array{name:string,color:string,stage:?string,sort_order:int,visible_to_customer:bool,is_terminal:bool,is_default:bool} $d
+     */
     public function updateStatus(int $id, array $d): void
     {
         if ($d['is_default']) {
@@ -418,10 +440,11 @@ final class TicketRepository
         }
         $stmt = $this->pdo->prepare(
             'UPDATE ticket_status SET name = :name, color = :color, sort_order = :sort,
+                    stage = COALESCE(:stage, IF(stage = \'done\', \'in_progress\', stage)),
                     visible_to_customer = :vis, is_terminal = :term, is_default = :def WHERE id = :id'
         );
         $stmt->execute([
-            ':id' => $id, ':name' => $d['name'], ':color' => $d['color'], ':sort' => $d['sort_order'],
+            ':id' => $id, ':name' => $d['name'], ':color' => $d['color'], ':stage' => $d['stage'], ':sort' => $d['sort_order'],
             ':vis' => $d['visible_to_customer'] ? 1 : 0, ':term' => $d['is_terminal'] ? 1 : 0,
             ':def' => $d['is_default'] ? 1 : 0,
         ]);

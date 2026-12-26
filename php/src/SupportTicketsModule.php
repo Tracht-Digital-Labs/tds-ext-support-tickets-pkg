@@ -375,6 +375,9 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
             if (isset($body['priority'])) {
                 $fields['priority'] = self::enum($body['priority'], ['low', 'normal', 'high', 'urgent'], 'normal');
             }
+            if (is_numeric($body['board_position'] ?? null)) {
+                $fields['board_position'] = (float) $body['board_position'];
+            }
             if (isset($body['type'])) {
                 $fields['type'] = self::enum($body['type'], ['question', 'bug', 'feature', 'other', 'contact'], 'question');
             }
@@ -385,7 +388,10 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
                 $fields['customer_action_note'] = $body['customer_action_note'] === null ? null : (string) $body['customer_action_note'];
             }
             $repo->updateAdmin($id, $fields);
-            if (isset($fields['status_id']) && $fields['status_id'] !== (int) $ticket['status_id']) {
+            // The board moves cards with `notify: false`: a card dropped in the
+            // wrong column must not reach the customer's inbox.
+            $changed = isset($fields['status_id']) && $fields['status_id'] !== (int) $ticket['status_id'];
+            if ($changed && ($body['notify'] ?? true) && $repo->statusVisible($fields['status_id'])) {
                 $c->get(Notifier::class)->onStatusChange($id, (string) $ticket['subject'], $ticket['from_email'] ?? null);
             }
             return self::json($res, ['ok' => true]);
@@ -497,7 +503,7 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
      * or an error message string.
      *
      * @param array<string,mixed> $body
-     * @return array{name:string,color:string,sort_order:int,visible_to_customer:bool,is_terminal:bool,is_default:bool}|string
+     * @return array{name:string,color:string,stage:?string,sort_order:int,visible_to_customer:bool,is_terminal:bool,is_default:bool}|string
      */
     private static function statusPayload(array $body): array|string
     {
@@ -509,12 +515,21 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
         if (!in_array($color, TicketRepository::STATUS_COLORS, true)) {
             return 'color must be one of: ' . implode(', ', TicketRepository::STATUS_COLORS);
         }
+        $terminal = (bool) ($body['is_terminal'] ?? false);
+        $stage = $terminal ? 'done' : ($body['stage'] ?? null);
+        if ($stage !== null && !in_array($stage, TicketRepository::STAGES, true)) {
+            return 'stage must be one of: ' . implode(', ', TicketRepository::STAGES);
+        }
+        if ($stage === 'done' && !$terminal) {
+            return 'stage done requires is_terminal';
+        }
         return [
             'name' => $name,
             'color' => $color,
+            'stage' => $stage,
             'sort_order' => (int) ($body['sort_order'] ?? 0),
             'visible_to_customer' => (bool) ($body['visible_to_customer'] ?? true),
-            'is_terminal' => (bool) ($body['is_terminal'] ?? false),
+            'is_terminal' => $terminal,
             'is_default' => (bool) ($body['is_default'] ?? false),
         ];
     }

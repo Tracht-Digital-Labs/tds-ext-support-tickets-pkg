@@ -24,6 +24,7 @@ export default function TicketDetailView({
   ticket,
   viewer,
   statusControl,
+  backHref,
   onBack,
   onReload,
 }: {
@@ -31,6 +32,8 @@ export default function TicketDetailView({
   viewer: Viewer;
   /** The admin board's status form; the portal cannot change a status. */
   statusControl?: ReactNode;
+  /** Set when the ticket was opened from the board: "back" is then a link to it. */
+  backHref?: string;
   onBack: () => void;
   onReload: () => void;
 }) {
@@ -51,9 +54,15 @@ export default function TicketDetailView({
   return (
     <article className="tds-stack tds-stack--loose">
       <div>
-        <button type="button" className="btn btn-ghost" onClick={onBack}>
-          ← Zurück
-        </button>
+        {backHref ? (
+          <a className="btn btn-ghost" href={backHref}>
+            ← Zum Board
+          </a>
+        ) : (
+          <button type="button" className="btn btn-ghost" onClick={onBack}>
+            ← Zurück
+          </button>
+        )}
       </div>
 
       <header className="tds-row tds-row--between">

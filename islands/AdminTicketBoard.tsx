@@ -4,6 +4,7 @@ import { AnimatedList, Presence } from "@tracht-digital-labs/tds-shared/motion/r
 import { apiFetch, describeFailure, sendJson } from "@tracht-digital-labs/tds-shared/api";
 import TicketDetailView from "./TicketDetailView";
 import TicketListRow from "./TicketListRow";
+import { clearTicketLink, linkedTicketId, openedFromBoard } from "./linkedTicket";
 import { senderName, type TicketDetail, type TicketRow, type TicketSender } from "./ticket";
 import { useTicketDetail } from "./useTicketDetail";
 
@@ -33,6 +34,12 @@ export default function AdminTicketBoard() {
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  // Once, for a link from the board; later opens go through the list.
+  useEffect(() => {
+    const id = linkedTicketId();
+    if (id !== null) void open(id);
+  }, []);
 
   const board = (
     <div className="tds-stack">
@@ -64,8 +71,10 @@ export default function AdminTicketBoard() {
           ticket={detail}
           viewer="owner"
           statusControl={<StatusForm ticket={detail} onChanged={() => void open(detail.id)} />}
+          backHref={openedFromBoard() ? "/board" : undefined}
           onBack={() => {
             close();
+            clearTicketLink();
             void loadList();
           }}
           onReload={() => void open(detail.id)}
