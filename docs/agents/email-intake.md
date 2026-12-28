@@ -91,8 +91,8 @@ envelope, a subject via `cleanSubject()`, stored attachments and
 - A failed reply never fails the ingest.
 - Texts are settings of the namespace `support-tickets` (`autoreply_text_*`,
   `autoreply_signature`); empty means the default.
-- Replies go out when the mailbox is polled. Without a scheduler calling
-  `POST /tickets/ingest` that is only "Jetzt abrufen".
+- Replies go out when the mailbox is polled: by the core's scheduler (job `support-tickets:mailbox`,
+  every five minutes, panel page "Zeitpläne") or by "Jetzt abrufen".
 
 ## `ingest_match_company` (default on)
 

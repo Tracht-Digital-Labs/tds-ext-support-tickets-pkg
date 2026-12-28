@@ -19,6 +19,8 @@ use Tds\Ext\SupportTickets\Service\ImapConfig;
 use Tds\Ext\SupportTickets\Service\ImapTicketIngest;
 use Tds\Ext\SupportTickets\Support\AttachmentStorage;
 use Tds\Frontend\Contract\AbstractModule;
+use Tds\Frontend\Contract\ScheduledJob;
+use Tds\Frontend\Contract\ScheduledJobSource;
 use Tds\Frontend\Contract\SetupStatusSource;
 use Tds\Frontend\Contract\ApiDocSource;
 use Tds\Frontend\Contract\Mailer;
@@ -39,7 +41,7 @@ use Tds\Frontend\Contract\ModuleHttp;
  * Still to port (later checkpoints): status registry CRUD, attachments, richer
  * notifications + customer directory, IMAP + contact-form ingest.
  */
-final class SupportTicketsModule extends AbstractModule implements ApiDocSource, SetupStatusSource
+final class SupportTicketsModule extends AbstractModule implements ApiDocSource, SetupStatusSource, ScheduledJobSource
 {
     /** Kept from register() for setupItems(), which the base calls without one. */
     private ?\Psr\Container\ContainerInterface $setupContainer = null;
@@ -98,6 +100,24 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
         } catch (\Throwable) {
         }
         return $items;
+    }
+
+    /** @return list<ScheduledJob> */
+    public function scheduledJobs(): array
+    {
+        return [new ScheduledJob(
+            'support-tickets:mailbox',
+            'Postfach abrufen',
+            'Macht aus neuen E-Mails Tickets und ordnet Antworten zu.',
+            '*/5 * * * *',
+            function (): string {
+                $stats = $this->setupContainer?->get(ImapTicketIngest::class)->poll() ?? ['polled' => false];
+                return $stats['polled']
+                    ? "{$stats['processed']} E-Mails gelesen: {$stats['created']} neue Tickets, {$stats['appended']} Antworten, {$stats['skipped']} übersprungen."
+                    : 'Der Postfachabruf ist nicht eingerichtet oder ausgeschaltet.';
+            },
+            120,
+        )];
     }
 
     public function register(App $app): void
