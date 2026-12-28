@@ -24,6 +24,7 @@ use Tds\Frontend\Contract\ScheduledJobSource;
 use Tds\Frontend\Contract\SetupStatusSource;
 use Tds\Frontend\Contract\ApiDocSource;
 use Tds\Frontend\Contract\Mailer;
+use Tds\Frontend\Contract\MailTemplateSource;
 use Tds\Frontend\Contract\PermissionDef;
 use Tds\Frontend\Contract\SettingsStore;
 use Tds\Frontend\Contract\UserContext;
@@ -41,7 +42,7 @@ use Tds\Frontend\Contract\ModuleHttp;
  * Still to port (later checkpoints): status registry CRUD, attachments, richer
  * notifications + customer directory, IMAP + contact-form ingest.
  */
-final class SupportTicketsModule extends AbstractModule implements ApiDocSource, SetupStatusSource, ScheduledJobSource
+final class SupportTicketsModule extends AbstractModule implements ApiDocSource, SetupStatusSource, ScheduledJobSource, MailTemplateSource
 {
     /** Kept from register() for setupItems(), which the base calls without one. */
     private ?\Psr\Container\ContainerInterface $setupContainer = null;
@@ -60,6 +61,11 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
             new PermissionDef('tickets:read', 'Tickets ansehen', 'support-tickets'),
             new PermissionDef('tickets:write', 'Tickets erstellen & beantworten', 'support-tickets'),
         ];
+    }
+
+    public function mailTemplates(): array
+    {
+        return [TicketMailTemplates::newTicket(), TicketMailTemplates::reply(), TicketMailTemplates::status()];
     }
 
     /** @return string[] */
