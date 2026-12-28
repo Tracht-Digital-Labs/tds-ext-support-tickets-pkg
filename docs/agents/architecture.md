@@ -69,6 +69,9 @@ Via the core `Mailer` (`Notifier`); no per-extension SMTP. Three toggleable even
 2. owner reply → customer,
 3. status change → customer.
 
+The wording is in `TicketMailTemplates` and editable in the panel (*Einstellungen → E-Mail-Vorlagen*). The automatic
+replies to incoming mail keep their own texts (`AutoReplyText`); the core puts logo and footer around both.
+
 The customer recipient is the ticket's `from_email`. A portal ticket stores the creator's
 `UserContext::email()` (contract ≥ 1.2.0) there. Everything no-ops when a toggle is off,
 the mailer is unconfigured or there is no recipient.

@@ -75,12 +75,11 @@ final class AutoReplyText
             ? self::SUBJECTS['rejected']
             : "[Ticket {$number}] " . ($kind === 'new' ? self::line($ticketSubject) : self::SUBJECTS[$kind]);
 
-        $html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2430;max-width:36rem">'
-            . implode('', array_map(
-                static fn (string $p): string => '<p style="margin:0 0 1em">' . nl2br(self::escape($p), false) . '</p>',
-                $paragraphs,
-            ))
-            . '<p style="margin:2em 0 0;font-size:13px;color:#5b6270">' . $note . '</p></div>';
+        $html = implode('', array_map(
+            static fn (string $p): string => '<p style="margin:0 0 1em">' . nl2br(self::escape($p), false) . '</p>',
+            $paragraphs,
+        ))
+        . '<p style="margin:2em 0 0;font-size:13px;color:#6b6b66">' . $note . '</p>';
 
         return new Email($to, $name, $subject, $html, implode("\n\n", [...$paragraphs, $note]) . "\n", $replyTo === '' ? null : $replyTo);
     }
