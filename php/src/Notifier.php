@@ -6,6 +6,7 @@ namespace Tds\Ext\SupportTickets;
 use Tds\Ext\SupportTickets\Domain\TicketSettings;
 use Tds\Frontend\Contract\Email;
 use Tds\Frontend\Contract\Mailer;
+use Tds\Frontend\Contract\MailTemplate;
 
 /**
  * Ticket notifications through the CORE {@see Mailer}, each gated by an admin
@@ -34,12 +35,7 @@ final class Notifier
         if (!$this->settings->enabled('notify_admin_on_new') || $this->adminEmail === '') {
             return;
         }
-        $this->send(
-            $this->adminEmail,
-            "Neues Support-Ticket #{$id}: {$subject}",
-            "<p>Ein neues Support-Ticket wurde erstellt.</p><p><strong>#{$id}</strong>, "
-                . htmlspecialchars($subject) . '</p>',
-        );
+        $this->send(TicketMailTemplates::newTicket(), $this->adminEmail, $id, $subject);
     }
 
     public function onOwnerReply(int $id, string $subject, ?string $customerEmail): void
@@ -47,12 +43,7 @@ final class Notifier
         if (!$this->settings->enabled('notify_customer_on_reply')) {
             return;
         }
-        $this->toCustomer(
-            $customerEmail,
-            "Antwort zu Ihrem Ticket #{$id}",
-            "<p>Es gibt eine neue Antwort zu Ihrem Ticket <strong>#{$id}</strong> ("
-                . htmlspecialchars($subject) . ').</p>',
-        );
+        $this->send(TicketMailTemplates::reply(), $customerEmail, $id, $subject);
     }
 
     public function onStatusChange(int $id, string $subject, ?string $customerEmail): void
@@ -60,26 +51,14 @@ final class Notifier
         if (!$this->settings->enabled('notify_customer_on_status')) {
             return;
         }
-        $this->toCustomer(
-            $customerEmail,
-            "Statusänderung zu Ihrem Ticket #{$id}",
-            "<p>Der Status Ihres Tickets <strong>#{$id}</strong> (" . htmlspecialchars($subject)
-                . ') wurde aktualisiert.</p>',
-        );
+        $this->send(TicketMailTemplates::status(), $customerEmail, $id, $subject);
     }
 
-    private function toCustomer(?string $email, string $subject, string $html): void
+    private function send(MailTemplate $template, ?string $to, int $id, string $subject): void
     {
-        if ($email !== null && $email !== '') {
-            $this->send($email, $subject, $html);
-        }
-    }
-
-    private function send(string $to, string $subject, string $html): void
-    {
-        if (!$this->mailer->isConfigured()) {
+        if ($to === null || $to === '' || !$this->mailer->isConfigured()) {
             return;
         }
-        $this->mailer->send(new Email($to, '', $subject, $html));
+        $this->mailer->send(Email::fromTemplate($template, $to, '', ['ticket' => "#{$id}", 'subject' => $subject]));
     }
 }
