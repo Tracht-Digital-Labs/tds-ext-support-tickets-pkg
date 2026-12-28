@@ -48,9 +48,9 @@ Firma zuordnen"** on, a sender whose address matches a company in the directory
 gets their ticket bound to that company, which also makes it visible in that
 company's portal.
 
-Polling happens on demand: **"Jetzt abrufen"** in the settings section, or
-`POST /tickets/ingest?token=…` from an external scheduler (the production host
-has no cron and no `proc_open`). The token is set in the same section.
+The core's scheduler polls every five minutes (job `support-tickets:mailbox`,
+panel page "Zeitpläne"). **"Jetzt abrufen"** in the settings section polls at
+once, and `POST /tickets/ingest?token=…` still serves an external scheduler.
 
 ## Still to port (later checkpoints)
 
