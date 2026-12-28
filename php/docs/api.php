@@ -353,11 +353,82 @@ return [
     ],
     [
         'method' => 'GET',
+        'pattern' => '/admin/tickets/senders',
+        'tag' => 'Einstellungen',
+        'summary' => 'Berechtigte Absender lesen',
+        'description' => 'Personen und Firmen, die per E-Mail ein Ticket erstellen dürfen. '
+            . 'Wirksam, wenn die Annahme-Regel auf `allowlist` oder `all` steht. '
+            . 'Firmenname und -adresse fehlen, wenn das Firmenverzeichnis nicht installiert ist.',
+        'auth' => 'admin',
+        'responses' => [
+            ['status' => 200, 'description' => '`{senders: [{id, kind, address, name, company_id, company_name, company_email}]}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Angemeldet, aber kein Admin.'],
+        ],
+    ],
+    [
+        'method' => 'POST',
+        'pattern' => '/admin/tickets/senders',
+        'tag' => 'Einstellungen',
+        'summary' => 'Einer Person oder Firma das Recht zur Ticketerstellung geben',
+        'description' => 'Eine Firma wird an der Adresse aus dem Firmenverzeichnis erkannt und, '
+            . 'falls angegeben, an ihrer Domain samt Subdomains. Domains von Freemail-Anbietern '
+            . 'werden abgelehnt: Dort kann jeder eine Adresse anlegen, und seine Tickets lägen '
+            . 'im Portal der Firma.',
+        'auth' => 'admin',
+        'params' => [
+            ['in' => 'body', 'name' => 'kind', 'type' => 'string', 'description' => '`person` oder `company`.'],
+            ['in' => 'body', 'name' => 'address', 'type' => 'string', 'description' => 'Die E-Mail-Adresse der Person oder die Domain der Firma. Bei einer Firma optional.'],
+            ['in' => 'body', 'name' => 'name', 'type' => 'string', 'description' => 'Name der Person, optional.'],
+            ['in' => 'body', 'name' => 'company_id', 'type' => 'integer', 'description' => 'Die Firma, der die Tickets zugeordnet werden. Bei `company` Pflicht.'],
+        ],
+        'responses' => [
+            ['status' => 201, 'description' => '`{id}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Angemeldet, aber kein Admin.'],
+            ['status' => 422, 'description' => 'Adresse, Domain oder Firma fehlt oder ist ungültig, oder der Absender ist bereits eingetragen.'],
+        ],
+    ],
+    [
+        'method' => 'DELETE',
+        'pattern' => '/admin/tickets/senders/{id:[0-9]+}',
+        'tag' => 'Einstellungen',
+        'summary' => 'Ein Recht zur Ticketerstellung entziehen',
+        'description' => 'Bestehende Tickets bleiben, und Antworten darauf kommen weiter an.',
+        'auth' => 'admin',
+        'params' => [
+            ['in' => 'path', 'name' => 'id', 'type' => 'integer', 'description' => 'Die Nummer des Eintrags.'],
+        ],
+        'responses' => [
+            ['status' => 200, 'description' => '`{ok: true}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Angemeldet, aber kein Admin.'],
+            ['status' => 404, 'description' => 'Eintrag nicht gefunden.'],
+        ],
+    ],
+    [
+        'method' => 'GET',
+        'pattern' => '/admin/tickets/autoreply',
+        'tag' => 'Einstellungen',
+        'summary' => 'Texte der automatischen Antworten lesen',
+        'description' => 'Die geltenden Texte, die Vorgaben dahinter und ob der E-Mail-Versand '
+            . 'eingerichtet ist. Gespeichert werden Texte über '
+            . '`PUT /admin/settings/support-tickets`; ein leerer Text stellt die Vorgabe wieder '
+            . 'her. Ein- und ausgeschaltet wird über `PUT /admin/ticket-settings`.',
+        'auth' => 'admin',
+        'responses' => [
+            ['status' => 200, 'description' => '`{texts, defaults, mailer_configured}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Angemeldet, aber kein Admin.'],
+        ],
+    ],
+    [
+        'method' => 'GET',
         'pattern' => '/admin/ticket-settings',
         'tag' => 'Einstellungen',
-        'summary' => 'Benachrichtigungs-Schalter lesen',
-        'description' => 'Je Ereignis (neues Ticket, Antwort, Statuswechsel) getrennt '
-            . 'schaltbar.',
+        'summary' => 'E-Mail-Schalter lesen',
+        'description' => 'Je Ereignis getrennt schaltbar: Benachrichtigungen (`notify_*`) und '
+            . 'automatische Antworten auf eingehende E-Mails (`autoreply_*`).',
         'auth' => 'admin',
         'responses' => [
             ['status' => 200, 'description' => '`{settings: {...}}`'],
@@ -369,12 +440,12 @@ return [
         'method' => 'PUT',
         'pattern' => '/admin/ticket-settings',
         'tag' => 'Einstellungen',
-        'summary' => 'Benachrichtigungs-Schalter speichern',
+        'summary' => 'E-Mail-Schalter speichern',
         'description' => 'Antwortet mit dem **gespeicherten** Stand, nicht mit dem '
             . 'gesendeten, die Oberfläche zeigt damit, was wirklich gilt.',
         'auth' => 'admin',
         'params' => [
-            ['in' => 'body', 'name' => 'settings', 'type' => 'object', 'description' => 'Die zu setzenden Schalter; unbekannte Schlüssel werden verworfen.'],
+            ['in' => 'body', 'name' => 'settings', 'type' => 'object', 'description' => 'Die zu setzenden Schalter; fehlende bleiben, unbekannte werden verworfen.'],
         ],
         'responses' => [
             ['status' => 200, 'description' => '`{settings: {...}}`, der gespeicherte Stand.'],

@@ -13,6 +13,7 @@
   "require-dev": {
     "php-di/php-di": "^7.0",
     "phpunit/phpunit": "^10.5",
+    "robmorgan/phinx": "^0.16",
     "slim/psr7": "^1.6"
   },
   "repositories": [

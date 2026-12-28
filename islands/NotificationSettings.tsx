@@ -37,7 +37,10 @@ export default function NotificationSettings() {
     setToggles(next);
     setSaving(true);
     try {
-      const res = await sendJson("/admin/ticket-settings", "PUT", next);
+      // Only these three: the route also returns the automatic replies'
+      // switches, and sending them back would undo a change made there.
+      const own = Object.fromEntries(Object.keys(LABELS).map((key) => [key, Boolean(next[key])]));
+      const res = await sendJson("/admin/ticket-settings", "PUT", own);
       if (res.ok) {
         toast.success("Benachrichtigungen gespeichert.");
       } else {

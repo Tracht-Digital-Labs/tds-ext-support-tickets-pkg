@@ -26,8 +26,10 @@ use Tds\Frontend\Contract\SettingsStore;
  *   - `reply`     — thread replies onto tickets the sender already owns, never
  *                   open a new one. **The default**, i.e. the behaviour of every
  *                   deployment before this class existed.
- *   - `allowlist` — additionally open new tickets, but only for senders on the
- *                   allowlist (single addresses and/or whole domains).
+ *   - `allowlist` — additionally open new tickets, but only for permitted
+ *                   senders: the people and companies in
+ *                   {@see \Tds\Ext\SupportTickets\Domain\SenderRepository}, plus
+ *                   the free-text allowlist (addresses and/or whole domains).
  *   - `all`       — open a new ticket for any sender.
  *
  * Never throws. Without a database — the state the frontend service is in until
@@ -196,6 +198,12 @@ final class ImapConfig
             self::MODE_ALLOWLIST => self::matchesAllowlist($email, $this->allowlist),
             default => false,
         };
+    }
+
+    /** Whether the granted sender rights matter under this rule. */
+    public function honoursSenderRights(): bool
+    {
+        return $this->mode === self::MODE_ALLOWLIST || $this->mode === self::MODE_ALL;
     }
 
     /**
