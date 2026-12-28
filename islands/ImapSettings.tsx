@@ -35,30 +35,11 @@ const TEST = "/admin/tickets/imap-test";
 const POLL = "/admin/tickets/ingest";
 
 /** Coded defaults, mirrored from the API's `ImapConfig`. */
-const DEFAULTS = { port: "993", security: "ssl", folder: "INBOX", mode: "reply" } as const;
-
-const MODES: Array<{ value: string; label: string; hint: string }> = [
-  { value: "off", label: "Aus", hint: "Das Postfach wird nicht abgerufen." },
-  {
-    value: "reply",
-    label: "Nur Antworten auf bestehende Tickets",
-    hint: "Antworten landen am passenden Ticket. Mails ohne Bezug werden verworfen.",
-  },
-  {
-    value: "allowlist",
-    label: "Neue Tickets nur von erlaubten Absendern",
-    hint: "Zusätzlich zu Antworten: Mails der unten gelisteten Adressen und Domains öffnen ein neues Ticket.",
-  },
-  {
-    value: "all",
-    label: "Neue Tickets von allen Absendern",
-    hint: "Jede unbekannte Mail wird zu einem Ticket, auch Spam. Nur für ein Postfach sinnvoll, das ausschließlich Support-Mails empfängt.",
-  },
-];
+const DEFAULTS = { port: "993", security: "ssl", folder: "INBOX" } as const;
 
 /**
- * *E-Mail-Eingang (IMAP)* — the mailbox the support system reads, and the rule
- * that decides what an incoming mail becomes.
+ * *E-Mail-Eingang (IMAP)* — the mailbox the support system reads. What an
+ * incoming mail becomes is decided in `SenderRights`.
  *
  * Two reads, because they answer different questions: the settings namespace
  * holds what is *stored* (and is what this form edits), while
@@ -88,9 +69,6 @@ export default function ImapSettings() {
   const [password, setPassword] = useState("");
   const [passwordState, setPasswordState] = useState<Masked | null>(null);
   const [folder, setFolder] = useState<string>(DEFAULTS.folder);
-  const [mode, setMode] = useState<string>(DEFAULTS.mode);
-  const [allowlist, setAllowlist] = useState("");
-  const [matchCompany, setMatchCompany] = useState(true);
   const [token, setToken] = useState("");
   const [tokenState, setTokenState] = useState<Masked | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -118,9 +96,6 @@ export default function ImapSettings() {
       setUser(map.get("imap_user")?.value ?? "");
       setPasswordState(map.get("imap_password") ?? null);
       setFolder(map.get("imap_folder")?.value || DEFAULTS.folder);
-      setMode(map.get("ingest_mode")?.value || DEFAULTS.mode);
-      setAllowlist(map.get("ingest_allowlist")?.value ?? "");
-      setMatchCompany(map.get("ingest_match_company")?.value !== "0");
       setTokenState(map.get("ingest_token") ?? null);
       setStatus(statusRes.ok ? ((await statusRes.json()) as ImapStatus) : null);
       setError(null);
@@ -146,9 +121,6 @@ export default function ImapSettings() {
             { key: "imap_user", secret: false, value: user.trim() },
             { key: "imap_password", secret: true, value: password },
             { key: "imap_folder", secret: false, value: folder.trim() },
-            { key: "ingest_mode", secret: false, value: mode },
-            { key: "ingest_allowlist", secret: false, value: allowlist.trim() },
-            { key: "ingest_match_company", secret: false, value: matchCompany ? "1" : "0" },
             { key: "ingest_token", secret: true, value: token },
           ],
         });
@@ -210,7 +182,7 @@ export default function ImapSettings() {
         // an empty inbox; say which of the two it was.
         setActionError(
           data.mode === "off"
-            ? "Kein Abruf: Die Annahme steht auf „Aus“."
+            ? "Kein Abruf: Die Regel unter „Berechtigungen“ steht auf „Aus“."
             : "Kein Abruf: Es ist kein Postfach hinterlegt.",
         );
         return;
@@ -241,7 +213,6 @@ export default function ImapSettings() {
   if (!loaded) return <p><Spinner /></p>;
 
   const state = sourceLabel();
-  const activeMode = MODES.find((m) => m.value === mode);
 
   return (
     <div className="tds-stack">
@@ -336,55 +307,6 @@ export default function ImapSettings() {
           />
         </label>
       </div>
-
-      <hr />
-
-      <h3 className="text-sm">Annahme eingehender Mails</h3>
-
-      <label className="block">
-        <span className="text-sm">Regel</span>
-        <select className="field-boxed" value={mode} onChange={(e) => setMode(e.target.value)}>
-          {MODES.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {activeMode ? <p className="marginalia">{activeMode.hint}</p> : null}
-
-      {mode === "allowlist" ? (
-        <label className="block">
-          <span className="text-sm">Erlaubte Absender</span>
-          <textarea
-            className="field-boxed"
-            rows={4}
-            value={allowlist}
-            onChange={(e) => setAllowlist(e.target.value)}
-            placeholder={"chef@kunde.de\n@partner.de"}
-          />
-        </label>
-      ) : null}
-      {mode === "allowlist" ? (
-        <p className="marginalia">
-          Eine Adresse oder eine ganze Domain je Zeile (Komma geht auch). <code>@partner.de</code>{" "}
-          und <code>partner.de</code> bedeuten dasselbe und schließen Subdomains ein.
-        </p>
-      ) : null}
-
-      <label className="tds-toggle-row">
-        <span>Absender einer bekannten Firma zuordnen</span>
-        <input
-          type="checkbox"
-          checked={matchCompany}
-          onChange={(e) => setMatchCompany(e.target.checked)}
-        />
-      </label>
-      <p className="marginalia">
-        Stimmt die Absenderadresse mit der E-Mail einer Firma im Firmenverzeichnis überein, wird das
-        Ticket dieser Firma zugeordnet und ist damit auch in deren Portal sichtbar. Sonst bleibt es
-        ein reines Verwaltungs-Ticket.
-      </p>
 
       <label className="block">
         <span className="text-sm">

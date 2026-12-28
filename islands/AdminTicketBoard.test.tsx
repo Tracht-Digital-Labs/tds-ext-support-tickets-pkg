@@ -78,7 +78,7 @@ const sent = (method: string) => calls.filter((c) => c.method === method);
 async function openTicket() {
   const u = userEvent.setup({ delay: null });
   render(<AdminTicketBoard />);
-  await u.click(await screen.findByRole("button", { name: TICKET.subject }));
+  await u.click(await screen.findByRole("button", { name: `${TICKET.subject} öffnen` }));
   await screen.findByRole("heading", { name: TICKET.subject });
   return u;
 }
@@ -86,13 +86,13 @@ async function openTicket() {
 describe("the admin list", () => {
   it("reads every ticket from the admin route on the API host", async () => {
     render(<AdminTicketBoard />);
-    await screen.findByRole("button", { name: TICKET.subject });
+    await screen.findByRole("button", { name: `${TICKET.subject} öffnen` });
     expect(calls.map((c) => c.url)).toEqual([`${API}/admin/tickets`]);
   });
 
   it("shows sender, type, priority and both dates", async () => {
     render(<AdminTicketBoard />);
-    const row = (await screen.findByRole("button", { name: TICKET.subject })).closest("li")!;
+    const row = (await screen.findByRole("button", { name: `${TICKET.subject} öffnen` })).closest("li")!;
     for (const text of ["Erika Muster", "Kontaktanfrage", "Priorität Hoch", "07.10.2026, 14:05", "08.10.2026, 09:30"]) {
       expect(within(row).getByText(text)).toBeTruthy();
     }
@@ -118,7 +118,7 @@ describe("an opened ticket", () => {
   it("downloads attachments through the admin route", async () => {
     answers["GET /admin/tickets/9/attachments/3"] = { status: 404, body: {} };
     const u = await openTicket();
-    await u.click(screen.getByRole("button", { name: "log.txt" }));
+    await u.click(screen.getByRole("button", { name: "log.txt herunterladen" }));
     await waitFor(() => expect(calls.map((c) => c.url)).toContain(`${API}/admin/tickets/9/attachments/3`));
   });
 

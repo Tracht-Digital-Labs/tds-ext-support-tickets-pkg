@@ -167,13 +167,21 @@ function Attachments({ path, attachments }: { path: string; attachments: Attachm
       <AnimatedList className="tds-list">
         {attachments.map((a) => (
           <AnimatedItem key={a.id} className="tds-list__row">
-            <button type="button" className="btn btn-ghost" onClick={() => void download(a)}>
-              {a.filename}
+            <div>
+              <strong>{a.filename}</strong>
+              <span className="marginalia flex flex-wrap gap-x-5 gap-y-1">
+                <span>{formatBytes(a.size_bytes)}</span>
+                <Timestamp value={a.created_at} />
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              aria-label={`${a.filename} herunterladen`}
+              onClick={() => void download(a)}
+            >
+              Herunterladen
             </button>
-            <span className="marginalia flex flex-wrap gap-x-5 gap-y-1">
-              <span>{formatBytes(a.size_bytes)}</span>
-              <Timestamp value={a.created_at} />
-            </span>
           </AnimatedItem>
         ))}
       </AnimatedList>

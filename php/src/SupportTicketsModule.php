@@ -9,8 +9,12 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\UploadedFileInterface;
 use Slim\App;
 use Slim\Psr7\Factory\StreamFactory;
+use Tds\Ext\SupportTickets\Domain\AutoReplyLog;
+use Tds\Ext\SupportTickets\Domain\SenderRepository;
 use Tds\Ext\SupportTickets\Domain\TicketRepository;
 use Tds\Ext\SupportTickets\Domain\TicketSettings;
+use Tds\Ext\SupportTickets\Service\AutoReplyText;
+use Tds\Ext\SupportTickets\Service\AutoResponder;
 use Tds\Ext\SupportTickets\Service\ImapConfig;
 use Tds\Ext\SupportTickets\Service\ImapTicketIngest;
 use Tds\Ext\SupportTickets\Support\AttachmentStorage;
@@ -124,6 +128,17 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
                 $c->get(AttachmentStorage::class),
                 self::imapConfig($c),
                 $c->get(Notifier::class),
+                $c->get(SenderRepository::class),
+                $c->get(AutoResponder::class),
+            ));
+            $c->set(SenderRepository::class, static fn ($c) => new SenderRepository($c->get(PDO::class)));
+            $c->set(AutoReplyText::class, static fn ($c) => new AutoReplyText(self::settingsStore($c)));
+            $c->set(AutoResponder::class, static fn ($c) => new AutoResponder(
+                $c->get(Mailer::class),
+                $c->get(TicketSettings::class),
+                new AutoReplyLog($c->get(PDO::class)),
+                $c->get(AutoReplyText::class),
+                self::ownAddresses($c),
             ));
         }
 
@@ -423,7 +438,49 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
             return self::json($res, self::imapConfig($c)->status());
         });
 
-        // Ticket settings (notification toggles) — admin.
+        // Who may open a ticket by email.
+        $app->get('/admin/tickets/senders', function (Request $req, Response $res) use ($c): Response {
+            if (($deny = self::requireAdmin($c->get(UserContext::class), $res)) !== null) {
+                return $deny;
+            }
+            return self::json($res, ['senders' => $c->get(SenderRepository::class)->all()]);
+        });
+
+        $app->post('/admin/tickets/senders', function (Request $req, Response $res) use ($c): Response {
+            if (($deny = self::requireAdmin($c->get(UserContext::class), $res)) !== null) {
+                return $deny;
+            }
+            $repo = $c->get(SenderRepository::class);
+            $sender = SenderRepository::validate((array) $req->getParsedBody(), $repo->all());
+            if (is_string($sender)) {
+                return self::json($res, ['error' => $sender], 422);
+            }
+            return self::json($res, ['id' => $repo->create($sender)], 201);
+        });
+
+        $app->delete('/admin/tickets/senders/{id:[0-9]+}', function (Request $req, Response $res, array $args) use ($c): Response {
+            if (($deny = self::requireAdmin($c->get(UserContext::class), $res)) !== null) {
+                return $deny;
+            }
+            return $c->get(SenderRepository::class)->delete((int) $args['id'])
+                ? self::json($res, ['ok' => true])
+                : self::json($res, ['error' => 'Not found'], 404);
+        });
+
+        // The wording in use, the defaults behind it, and whether mail goes out
+        // at all. The texts are saved through the core's settings route.
+        $app->get('/admin/tickets/autoreply', function (Request $req, Response $res) use ($c): Response {
+            if (($deny = self::requireAdmin($c->get(UserContext::class), $res)) !== null) {
+                return $deny;
+            }
+            return self::json($res, [
+                'texts' => $c->get(AutoReplyText::class)->all(),
+                'defaults' => AutoReplyText::DEFAULTS,
+                'mailer_configured' => $c->get(Mailer::class)->isConfigured(),
+            ]);
+        });
+
+        // Ticket settings (email toggles) — admin.
         $app->get('/admin/ticket-settings', function (Request $req, Response $res) use ($c): Response {
             if (($deny = self::requireAdmin($c->get(UserContext::class), $res)) !== null) {
                 return $deny;
@@ -561,6 +618,26 @@ final class SupportTicketsModule extends AbstractModule implements ApiDocSource,
     private static function imapConfig(\Psr\Container\ContainerInterface $c): ImapConfig
     {
         return ImapConfig::resolve(self::settingsStore($c));
+    }
+
+    /**
+     * Addresses that must never get an automatic reply because they are ours:
+     * the mailbox, the platform's sender and the admin's notification address.
+     *
+     * @return list<string>
+     */
+    private static function ownAddresses(\Psr\Container\ContainerInterface $c): array
+    {
+        try {
+            $platform = (string) self::settingsStore($c)?->get('mail', 'from_email');
+        } catch (\Throwable) {
+            $platform = '';
+        }
+        return [
+            self::imapConfig($c)->user,
+            $platform !== '' ? $platform : (string) (getenv('MAIL_FROM') ?: ''),
+            (string) (getenv('TICKET_ADMIN_EMAIL') ?: ''),
+        ];
     }
 
     /**

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Tds\Ext\SupportTickets\Service;
 
+use Tds\Ext\SupportTickets\Domain\SenderRepository;
 use Tds\Ext\SupportTickets\Domain\TicketRepository;
 use Tds\Ext\SupportTickets\Notifier;
 use Tds\Ext\SupportTickets\Support\AttachmentStorage;
@@ -38,6 +39,8 @@ final class ImapTicketIngest
         private readonly AttachmentStorage $attachments,
         private readonly ImapConfig $config,
         private readonly ?Notifier $notifier = null,
+        private readonly ?SenderRepository $senders = null,
+        private readonly ?AutoResponder $responder = null,
     ) {
     }
 
@@ -106,7 +109,7 @@ final class ImapTicketIngest
     /**
      * Persist one normalised message. Returns 'created' | 'appended' | 'skipped'.
      *
-     * @param array{message_id:string,from:string,from_name?:string,subject:string,references:list<string>,body:string,attachments:list<array{filename:string,bytes:string,mime:string}>} $mail
+     * @param array{message_id:string,from:string,from_name?:string,subject:string,references:list<string>,body:string,attachments:list<array{filename:string,bytes:string,mime:string}>,automatic?:bool,sent_at?:?int} $mail
      */
     public function handle(array $mail): string
     {
@@ -129,18 +132,23 @@ final class ImapTicketIngest
             $commentId = $this->tickets->addEmailComment($existing, $body, $messageId);
             $this->tickets->clearCustomerAction($existing);
             $this->storeAttachments(0, $existing, $commentId, $mail['attachments']);
+            $this->responder?->respond(AutoResponder::REPLY, $mail, $existing, $mail['subject']);
             return 'appended';
         }
 
         // No thread to append to: the ingest policy decides whether this sender
         // may open one. `reply` (the default) never does — that keeps a mailbox
         // switched on for support replies from becoming a spam funnel.
-        if (!$this->config->opensTicketFor($from)) {
+        $sender = $this->permittedSender($from);
+        if ($sender === null && !$this->config->opensTicketFor($from)) {
             error_log('[ingest] skip: policy "' . $this->config->mode . '" opens no ticket for ' . $from);
+            $this->responder?->respond(AutoResponder::REJECTED, $mail, null, '');
             return 'skipped';
         }
 
-        $companyId = $this->config->matchCompany ? $this->tickets->findCompanyIdByEmail($from) : null;
+        // A granted right names its company; only then is the directory asked.
+        $companyId = $sender['company_id']
+            ?? ($this->config->matchCompany ? $this->tickets->findCompanyIdByEmail($from) : null);
         $subject = self::cleanSubject($mail['subject']);
         $newId = $this->tickets->createEmailTicket(
             $companyId,
@@ -154,7 +162,22 @@ final class ImapTicketIngest
         // the shared 0 bucket, same as a contact-form ticket.
         $this->storeAttachments($companyId ?? 0, $newId, null, $mail['attachments']);
         $this->notifier?->onNewTicket($newId, $subject);
+        $this->responder?->respond(AutoResponder::NEW_TICKET, $mail, $newId, $subject);
         return 'created';
+    }
+
+    /**
+     * The right this sender was given in the panel. It opens a ticket under the
+     * rule for permitted senders; under `all` it still names the company.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function permittedSender(string $from): ?array
+    {
+        if ($this->senders === null || !$this->config->honoursSenderRights()) {
+            return null;
+        }
+        return SenderRepository::match($from, $this->senders->all());
     }
 
     private static function optional(string $value): ?string
@@ -210,7 +233,7 @@ final class ImapTicketIngest
     }
 
     /**
-     * @return array{message_id:string,from:string,from_name:string,subject:string,references:list<string>,body:string,attachments:list<array{filename:string,bytes:string,mime:string}>}
+     * @return array{message_id:string,from:string,from_name:string,subject:string,references:list<string>,body:string,attachments:list<array{filename:string,bytes:string,mime:string}>,automatic:bool,sent_at:?int}
      */
     private function normalize(\Webklex\PHPIMAP\Message $message): array
     {
@@ -242,7 +265,11 @@ final class ImapTicketIngest
         } catch (\Throwable) {
             // none
         }
+        $rawHeader = $message->getHeader()?->raw ?? '';
         return [
+            // Without a header there is nothing to rule a machine out with.
+            'automatic' => $rawHeader === '' || AutoResponder::isAutomatic($rawHeader),
+            'sent_at' => AutoResponder::sentAt($rawHeader),
             'message_id' => self::normalizeMessageId((string) $message->getMessageId()),
             'from' => $from,
             'from_name' => $fromName,

@@ -105,7 +105,7 @@ async function openDetail(detail: Record<string, unknown> = DETAIL) {
   await renderBoard();
   respond(/^\/tickets\/7$/, detail);
   const u = user();
-  await u.click(await screen.findByRole("button", { name: "Drucker geht nicht" }));
+  await u.click(await screen.findByRole("button", { name: "Drucker geht nicht öffnen" }));
   await screen.findByRole("heading", { name: "Drucker geht nicht" });
   return u;
 }
@@ -122,7 +122,7 @@ beforeEach(() => primeRuntimeConfig(null));
 describe("the ticket list", () => {
   it("loads tickets on mount with credentials", async () => {
     await renderBoard();
-    expect(await screen.findByRole("button", { name: "Drucker geht nicht" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Drucker geht nicht öffnen" })).toBeTruthy();
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ credentials: "include" });
   });
@@ -162,7 +162,7 @@ describe("the ticket list", () => {
     respond(/^\/tickets$/, { tickets: [ROW] }, 500);
     render(<TicketBoard />);
     expect(await screen.findByText("Keine Tickets vorhanden.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Drucker geht nicht" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Drucker geht nicht öffnen" })).toBeNull();
   });
 
   it("flags a ticket that needs the customer to act", async () => {
@@ -214,7 +214,7 @@ describe("opening a ticket", () => {
   it("stays on the list when the detail request fails", async () => {
     await renderBoard();
     respond(/^\/tickets\/7$/, {}, 500);
-    await user().click(await screen.findByRole("button", { name: "Drucker geht nicht" }));
+    await user().click(await screen.findByRole("button", { name: "Drucker geht nicht öffnen" }));
     await waitFor(() => expect(calls.some((c) => pathOf(c.url) === "/tickets/7")).toBe(true));
     expect(screen.queryByRole("heading", { name: "Drucker geht nicht" })).toBeNull();
   });
@@ -227,7 +227,7 @@ describe("opening a ticket", () => {
     try {
       await renderBoard();
       unreachable(/^\/tickets\/7$/);
-      await user().click(await screen.findByRole("button", { name: "Drucker geht nicht" }));
+      await user().click(await screen.findByRole("button", { name: "Drucker geht nicht öffnen" }));
       await waitFor(() => expect(messages.some((m) => m.includes("nicht erreichbar"))).toBe(true));
       expect(screen.queryByRole("heading", { name: "Drucker geht nicht" })).toBeNull();
     } finally {
@@ -322,7 +322,7 @@ describe("attachments", () => {
       const u = await openDetail({ ...DETAIL, attachments: [{ id: 3, filename: "log.txt", size_bytes: 12 }] });
       // Refused on purpose: jsdom has no object URLs to save a file with.
       respond(/^\/tickets\/7\/attachments\/3$/, {}, 404);
-      await u.click(screen.getByRole("button", { name: "log.txt" }));
+      await u.click(screen.getByRole("button", { name: "log.txt herunterladen" }));
       const url = "https://api.tracht-digital.de/tickets/7/attachments/3";
       await waitFor(() => expect(calls.some((c) => c.url === url)).toBe(true));
       const init = vi.mocked(fetch).mock.calls.find(([called]) => called === url)![1];
@@ -340,7 +340,7 @@ describe("attachments", () => {
     Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
     const u = await openDetail({ ...DETAIL, attachments: [{ id: 3, filename: "log.txt", size_bytes: 12 }] });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("inhalt")));
-    await u.click(screen.getByRole("button", { name: "log.txt" }));
+    await u.click(screen.getByRole("button", { name: "log.txt herunterladen" }));
     await waitFor(() => expect(saved).toEqual(["log.txt"]));
     vi.restoreAllMocks();
   });
@@ -475,7 +475,7 @@ describe("timestamps and facts", () => {
 
   it("shows in the list when a ticket was created and last changed", async () => {
     await renderBoard([{ ...ROW, ...dated }]);
-    const row = (await screen.findByRole("button", { name: "Drucker geht nicht" })).closest("li")!;
+    const row = (await screen.findByRole("button", { name: "Drucker geht nicht öffnen" })).closest("li")!;
     expect(within(row).getByText("07.10.2026, 14:05")).toBeTruthy();
     expect(within(row).getByText("08.10.2026, 09:30")).toBeTruthy();
     expect(within(row).getByText("Fehler")).toBeTruthy();
@@ -507,7 +507,7 @@ describe("timestamps and facts", () => {
     try {
       await renderBoard();
       respond(/^\/tickets\/7$/, {}, 500);
-      await user().click(await screen.findByRole("button", { name: "Drucker geht nicht" }));
+      await user().click(await screen.findByRole("button", { name: "Drucker geht nicht öffnen" }));
       await waitFor(() => expect(messages.some((m) => m.includes("HTTP 500"))).toBe(true));
     } finally {
       window.removeEventListener(TOAST_EVENT, collect);

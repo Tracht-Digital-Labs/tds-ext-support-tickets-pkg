@@ -151,9 +151,6 @@ describe("ImapSettings", () => {
       "imap_user",
       "imap_password",
       "imap_folder",
-      "ingest_mode",
-      "ingest_allowlist",
-      "ingest_match_company",
       "ingest_token",
     ]);
     // A blank secret means "keep" on the backend, so it must go out blank
@@ -180,7 +177,7 @@ describe("ImapSettings", () => {
     render(<ImapSettings />);
     await screen.findByDisplayValue("imap.panel.net");
     await userEvent.click(screen.getByRole("button", { name: "Jetzt abrufen" }));
-    expect(await screen.findByText(/Die Annahme steht auf/)).toBeTruthy();
+    expect(await screen.findByText(/steht auf „Aus“/)).toBeTruthy();
     expect(toasts).toHaveLength(0);
   });
 
@@ -204,16 +201,6 @@ describe("ImapSettings", () => {
     await screen.findByDisplayValue("imap.panel.net");
     await userEvent.click(screen.getByRole("button", { name: "Jetzt abrufen" }));
     expect(await screen.findByText(/HTTP 500/)).toBeTruthy();
-  });
-
-  it("shows the allowlist field only for the allowlist rule", async () => {
-    render(<ImapSettings />);
-    expect(await screen.findByDisplayValue("chef@kunde.de")).toBeTruthy();
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: /Regel/ }),
-      "reply",
-    );
-    expect(screen.queryByDisplayValue("chef@kunde.de")).toBeNull();
   });
 
   it("reports a non-admin instead of an empty form", async () => {

@@ -21,12 +21,12 @@
 | Admin | `GET /admin/tickets`, `GET` / `PATCH /admin/tickets/{id:[0-9]+}`, comments and attachments as above under `/admin` |
 | Statuses | `GET` / `POST /admin/ticket-statuses`, `PATCH` / `DELETE /admin/ticket-statuses/{id:[0-9]+}` |
 | Notifications | `GET` / `PUT /admin/ticket-settings` |
-| Intake | `POST /tickets/contact`, `POST /tickets/ingest`, `POST /admin/tickets/ingest`, `GET /admin/tickets/imap-test`, `GET /admin/tickets/imap` (see [email-intake.md](email-intake.md)) |
+| Intake | `POST /tickets/contact`, `POST /tickets/ingest`, `POST /admin/tickets/ingest`, `GET /admin/tickets/imap-test`, `GET /admin/tickets/imap`, `GET /admin/tickets/autoreply`, `GET` / `POST /admin/tickets/senders`, `DELETE /admin/tickets/senders/{id:[0-9]+}` (see [email-intake.md](email-intake.md)) |
 
 ## Data model
 
 - Own tables via the core PDO: `ticket`, `ticket_status`, `ticket_comment`,
-  `ticket_attachment`, `ticket_setting`. Migrations `CreateSupportTickets*`; this module
+  `ticket_attachment`, `ticket_setting`, `ticket_email_sender`, `ticket_autoreply`. Migrations `CreateSupportTickets*`; this module
   owns the `20260725*` version band.
 - `customer_id` / `project_id` have **no foreign key** (other domains). `customer_id` is the
   JWT's active company, **nullable** for contact-form and email tickets.
@@ -81,6 +81,8 @@ the mailer is unconfigured or there is no recipient.
   - `islands/AdminTicketBoard.tsx`: admin, `/admin/tickets`, with the status form and internal notes.
 - Both share `TicketListRow`, `TicketDetailView` and `useTicketDetail`; labels and types live in
   `islands/ticket.ts`. Every ticket, comment and attachment shows its time through `Timestamp`.
+- `islands/TicketSettingsTabs.tsx` — the settings section: Postfach, Berechtigungen, Automatische
+  Antworten, Benachrichtigungen. A tab loads when first opened and stays mounted.
 - `islands/NotificationSettings.tsx` — the three toggles save immediately and round-trip
   the whole map. The checkbox flips optimistically and **rolls back** on failure.
 - `islands/ImapSettings.tsx` — the mailbox settings.
